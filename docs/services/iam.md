@@ -6382,10 +6382,10 @@ floci populates:
   instance."). A source the request names by its ARN in another Region is the one at that ARN, which the handler
   reads, and a snapshot kept before Floci kept a snapshot's IOPS, on a storage type carrying them, gives no
   `rds:Piops`, what it held not being known. A blank member is left out, as the handler reads it. A point-in-time
-  restore naming its source by `SourceDbiResourceId` takes them from the live instance RDS holds of that resource ID;
-  one whose instance is deleted, kept by its retained automated backup alone, carries none, Floci answering no record
-  of a deleted instance's ARN. An instance restore from a Multi-AZ DB cluster snapshot carries none either: Floci keeps
-  no instance class, storage type or IOPS of a Multi-AZ DB cluster.
+  restore naming its source by `SourceDbiResourceId` takes them from what RDS holds of that resource ID: the live
+  instance, or, where it is deleted, its retained automated backup, even where a live instance of its name holds its
+  ARN now. An instance restore from a Multi-AZ DB cluster snapshot carries none: Floci keeps no instance class,
+  storage type or IOPS of a Multi-AZ DB cluster.
   `tools/aws/fetch_rds_conditions.py` vendors the rows of the [Service Authorization
   Reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_rds.html) with the members of
   botocore's `DBInstance` they name, and botocore's sentences on what a restore or a read replica takes with the

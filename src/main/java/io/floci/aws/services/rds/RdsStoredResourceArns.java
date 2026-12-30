@@ -57,6 +57,22 @@ public class RdsStoredResourceArns implements StoredResourceArns {
         return find(type, names, region);
     }
 
+    /**
+     * As {@link #recordedValues}, and for the DB instance found by its resource ID, what the one RDS holds of that ID
+     * recorded: the live instance's description, or what the automated backup retained after its deletion holds of it,
+     * even where a live instance of the same name holds its ARN now.
+     */
+    @Override
+    public Map<String, List<String>> foundRecordedValues(String arn, String type, List<String> members,
+                                                         List<String> names, String region,
+                                                         Collection<String> recorded) {
+        if (DB_INSTANCE.equals(type)) {
+            return names.size() == 1 ? rds.storedRecordArnByResourceId(names.getFirst(), region)
+                    .map(held -> recordedValues(held, recorded)).orElse(Map.of()) : Map.of();
+        }
+        return recordedValues(arn, recorded);
+    }
+
     @Override
     public List<String> through(String member, String value, String region) {
         return "ExportTaskIdentifier".equals(member)

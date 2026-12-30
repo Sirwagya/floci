@@ -5916,6 +5916,32 @@ class RdsServiceTest {
                 rdsService.storedInstanceArnByResourceId(resourceId, "us-east-1"));
     }
 
+    /**
+     * The record of a DB instance named by its resource ID is the live instance's own, or, once it is deleted, the
+     * automated backup retained of it, even where a live instance of its name holds its ARN now; none for an ID no
+     * instance holds.
+     */
+    @Test
+    void theRecordOfADbInstanceNamedByItsResourceIdIsOfTheOneHoldingThatId() {
+        DbInstance first = rdsService.createDbInstance("named-db", "postgres", "13",
+                "admin", "password", "dbname", "db.t3.micro",
+                20, false, null, null, null, null, false);
+        String resourceId = first.getDbiResourceId();
+        assertEquals(Optional.of(first.getDbInstanceArn()),
+                rdsService.storedRecordArnByResourceId(resourceId, "us-east-1"));
+        rdsService.deleteDbInstance("named-db", "us-east-1", false);
+        DbInstance second = rdsService.createDbInstance("named-db", "postgres", "13",
+                "admin", "password", "dbname", "db.t3.large",
+                20, false, null, null, null, null, false);
+        assertEquals(first.getDbInstanceArn(), second.getDbInstanceArn());
+        String backup = rdsService.storedRecordArnByResourceId(resourceId, "us-east-1").orElseThrow();
+        assertTrue(backup.contains(":auto-backup:"), backup);
+        assertEquals("db.t3.micro", rdsService.storedBackupInstance(backup).orElseThrow().getDbInstanceClass());
+        assertEquals(Optional.of(second.getDbInstanceArn()),
+                rdsService.storedRecordArnByResourceId(second.getDbiResourceId(), "us-east-1"));
+        assertEquals(Optional.empty(), rdsService.storedRecordArnByResourceId("db-NONE", "us-east-1"));
+    }
+
     @ParameterizedTest
     @CsvSource({"aurora-postgresql,false", "aurora-postgresql,true", "aurora-mysql,false", "aurora-mysql,true"})
     void memberPasswordModificationPreservesClusterPasswordAndOtherChanges(String engine, boolean mockMode) {

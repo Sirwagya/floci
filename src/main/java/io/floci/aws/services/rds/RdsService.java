@@ -3829,27 +3829,54 @@ public class RdsService implements ContainerTeardown, Resettable, ResourceProvid
      * The ARN of the caller's DB instance whose DbiResourceId is {@code resourceId}, as a point-in-time restore reads
      * the source it names so ({@link #resolvePointInTimeSource}): a live instance of the Region, or the instance an
      * automated backup kept there holds, retained after its deletion or replicated from another Region. Read as
-     * stored, without creating, migrating or changing a record. Empty where no instance holds it, or where more than
-     * one does.
+     * stored, without creating, migrating or changing a record. Empty where nothing holds it, or where more than one
+     * does.
      */
     public Optional<String> storedInstanceArnByResourceId(String resourceId, String region) {
+        List<ResourceIdHolder> held = resourceIdHolders(resourceId, region);
+        return held.size() == 1 ? Optional.ofNullable(held.getFirst().instanceArn()) : Optional.empty();
+    }
+
+    /**
+     * The ARN of the record holding what the caller's DB instance of {@code resourceId} recorded, of the one
+     * {@link #storedInstanceArnByResourceId} finds: the live instance's own, or that of the automated backup keeping it
+     * where it is deleted, whose instance ARN a live instance of the same name may hold now. Empty where that finds
+     * none.
+     */
+    public Optional<String> storedRecordArnByResourceId(String resourceId, String region) {
+        List<ResourceIdHolder> held = resourceIdHolders(resourceId, region);
+        return held.size() == 1 ? Optional.ofNullable(held.getFirst().recordArn()) : Optional.empty();
+    }
+
+    /**
+     * What holds the caller's DB instance of {@code resourceId} in the Region: the live instance, its record its own
+     * ARN, and each automated backup kept there of it, its record the backup's ARN.
+     */
+    private List<ResourceIdHolder> resourceIdHolders(String resourceId, String region) {
         if (isBlank(resourceId)) {
-            return Optional.empty();
+            return List.of();
         }
         String account = currentAccountId();
         String effectiveRegion = effectiveRegion(region);
-        List<String> held = Stream.concat(storedInRegion(instances, account, effectiveRegion).stream(),
+        return Stream.concat(storedInRegion(instances, account, effectiveRegion).stream()
+                                .filter(instance -> holdsResourceId(instance, resourceId))
+                                .map(instance -> new ResourceIdHolder(instance.getDbInstanceArn(),
+                                        instance.getDbInstanceArn())),
                         storedInRegion(instanceAutomatedBackups, account, effectiveRegion).stream()
-                                .map(DbInstanceAutomatedBackup::getInstance))
-                .filter(instance -> holdsResourceId(instance, resourceId))
-                .map(DbInstance::getDbInstanceArn).filter(Objects::nonNull).distinct().toList();
-        return held.size() == 1 ? Optional.of(held.getFirst()) : Optional.empty();
+                                .filter(backup -> holdsResourceId(backup.getInstance(), resourceId))
+                                .map(backup -> new ResourceIdHolder(backup.getInstance().getDbInstanceArn(),
+                                        backup.getDbInstanceAutomatedBackupsArn())))
+                .toList();
+    }
+
+    /** A DB instance's ARN, and the ARN of the record holding what it recorded. */
+    private record ResourceIdHolder(String instanceArn, String recordArn) {
     }
 
     /**
      * Whether {@code instance} holds {@code resourceId} as its DbiResourceId, compared as a point-in-time restore
      * compares the resource ID naming its source, whatever its case, both where the restore reads its source
-     * ({@link #resolvePointInTimeSource}) and where IAM finds it ({@link #storedInstanceArnByResourceId}).
+     * ({@link #resolvePointInTimeSource}) and where IAM finds it ({@link #resourceIdHolders}).
      */
     private static boolean holdsResourceId(DbInstance instance, String resourceId) {
         return instance != null && resourceId.equalsIgnoreCase(instance.getDbiResourceId());
